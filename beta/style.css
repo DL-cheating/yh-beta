@@ -1,0 +1,169 @@
+@import url("https://fonts.googleapis.com/css2?family=42dot+Sans:wght@400;700&display=swap");
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+
+body {
+  background: #f1f3f6;
+  color: #1f2329;
+  font-family: "42dot Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  word-break: keep-all;
+}
+
+/* 휴대폰 화면 기준. 넓은 화면에서는 가운데에 같은 폭으로 */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 430px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 38px 20px calc(30px + env(safe-area-inset-bottom));
+  background: #fff;
+}
+
+#page-check { gap: 20px; }
+#page-check .check-list { gap: 16px; }
+#page-check .sub { line-height: 21px; }
+#page-check .note { margin-top: -5px; } /* 버튼과 안내 문구 사이는 다른 간격보다 5px 좁게 */
+#page-check .view { flex: 1 1 240px; height: auto; min-height: 240px; } /* 남는 높이만큼 (작은 화면에서도 스크롤 없이) */
+
+.title { font-size: 22px; text-align: center; }
+.sub { font-size: 13px; line-height: 19px; color: #555d67; text-align: center; }
+.note { font-size: 12px; color: #8a929c; text-align: center; }
+.message { padding: 10px 12px; border-radius: 8px; background: #ffebec; color: #c13332; font-size: 13px; line-height: 19px; }
+
+.check-list { display: flex; flex-direction: column; gap: 10px; list-style: none; font-size: 14px; }
+.check-list li { display: flex; align-items: center; justify-content: space-between; }
+.pill { min-width: 72px; padding: 3px 10px; border-radius: 13px; font-size: 12px; text-align: center; }
+.pill--wait { background: #fff4db; color: #914f00; }
+.pill--miss { background: #ffebec; color: #c13332; }
+.pill--done { background: #eaf8f3; color: #0c7753; }
+
+/* 영상: 잘리지 않게 영상 비율 그대로 (app.js 가 --ratio 를 넣음) */
+.view {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 46vh;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #000;
+  container-type: size;
+}
+.view__stage {
+  position: relative;
+  width: min(100cqw, calc(100cqh * var(--ratio, 0.75)));
+  aspect-ratio: var(--ratio, 0.75);
+}
+.view__stage video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.view__empty { position: absolute; color: #8a929c; font-size: 13px; }
+
+.box { position: absolute; border: 3px solid rgba(35, 190, 55, 0.8); pointer-events: none; }
+.box--warn { border-color: rgba(221, 43, 43, 0.85); }
+.box__label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 2px 6px;
+  background: rgba(221, 43, 43, 0.85);
+  color: #fff;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.box__label:empty { display: none; }
+
+.btn {
+  width: 100%;
+  min-height: 48px;
+  margin-top: auto;
+  border: 1px solid #d7d7d7;
+  border-radius: 10px;
+  background: #fff;
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+.btn--primary { border-color: #3a77e8; background: #3a77e8; color: #fefefe; }
+.btn--stop { border-color: #df2a2d; background: #df2a2d; }
+.btn:disabled { opacity: 0.45; cursor: default; }
+
+/* 실시간 감지 */
+.page--live { height: 100vh; height: 100dvh; padding: 0 0 env(safe-area-inset-bottom); gap: 0; background: #000; color: #fff; }
+.live-header { display: flex; justify-content: space-between; padding: 24px 20px 14px; font-size: 14px; }
+.live-header__time { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.live-header__time i { width: 8px; height: 8px; border-radius: 50%; background: #6b6f76; }
+.is-recording i { background: #df2a2d; animation: blink 1s steps(2, start) infinite; }
+@keyframes blink { to { visibility: hidden; } }
+.view--live { flex: 1; height: auto; min-height: 0; border-radius: 0; }
+.live-footer { display: flex; flex-direction: column; gap: 12px; padding: 14px 20px 30px; }
+.hint { font-size: 12px; line-height: 18px; color: #c4c9d0; text-align: center; }
+
+/* 경고 카드: 원본 디자인의 0.9배 (--u = 원본 1px). 카드 원본 폭 394px 가 안 들어가는 화면에서는 더 줄임 */
+.warning {
+  --u: min(0.9px, calc((100cqw - 16px) / 394));
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(50 * var(--u));
+  width: calc(394 * var(--u));
+  padding: calc(40 * var(--u));
+  transform: translateX(-50%);
+  border: calc(2 * var(--u)) solid #ef1d1d;
+  border-radius: calc(18 * var(--u));
+  background: #fff;
+  box-shadow: 0 calc(4 * var(--u)) calc(4 * var(--u)) rgba(0, 0, 0, 0.25);
+  color: #ef1d1d;
+  font-size: calc(24 * var(--u));
+  line-height: normal;
+  text-align: center;
+}
+.warning__head { width: calc(291 * var(--u)); }
+.warning__body {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: calc(30 * var(--u));
+  color: #313131;
+  font-size: calc(18 * var(--u));
+}
+.warning__who { display: flex; align-items: center; justify-content: space-between; gap: calc(20 * var(--u)); }
+.warning__seat { width: calc(43 * var(--u)); }
+.warning__name { width: calc(91 * var(--u)); }
+.warning__no { width: calc(136 * var(--u)); }
+
+.countdown {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  z-index: 2;
+  padding: 14px;
+  border-radius: 10px;
+  text-align: center;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.countdown { top: 16px; background: rgba(0, 0, 0, 0.7); font-size: 16px; }
+
+/* 결과 */
+.counts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; list-style: none; }
+.counts li { display: flex; justify-content: space-between; padding: 10px 12px; border-radius: 8px; background: #f7f8fa; font-size: 13px; }
+.counts li b { color: #c13332; }
+.counts li.is-zero b,
+.counts li.is-off b { color: #8a929c; }
+.alerts { display: flex; flex-direction: column; gap: 6px; list-style: none; }
+.alerts li { display: flex; gap: 14px; padding: 9px 12px; border-radius: 6px; background: #f7f8fa; font-size: 13px; }
+.alerts time { color: #555d67; font-variant-numeric: tabular-nums; }
+.alerts li.empty { justify-content: center; color: #8a929c; }
+
+/* 경고 카드 깜빡임: 1초에 한 번 */
+.warning:not([hidden]) { animation: warn-blink 1s ease-in-out infinite; }
+@keyframes warn-blink { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .warning:not([hidden]) { animation: none; } }

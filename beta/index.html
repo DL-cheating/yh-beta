@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>부정행위 감지 체험</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 1. 카메라 연결 확인 -->
+  <main class="page" id="page-check">
+    <h1 class="title">카메라 연결을 확인해주세요</h1>
+    <p class="sub">휴대폰을 책상에 세워 두고, 상반신과 두 손이 보이게 앉아주세요.</p>
+
+    <ul class="check-list">
+      <li><span>카메라 연결</span><span class="pill pill--wait" data-check="camera">점검 대기</span></li>
+      <li><span>얼굴·자세 인식 점검</span><span class="pill pill--wait" data-check="face">점검 대기</span></li>
+    </ul>
+
+    <!-- 영상은 여기와 감지 화면이 하나를 함께 씀 (app.js 가 옮김) -->
+    <div class="view" id="check-view">
+      <div class="view__stage" id="stage">
+        <video id="video" muted playsinline></video>
+        <span class="box" id="box" hidden><span class="box__label" id="box-label"></span></span>
+      </div>
+      <p class="view__empty" id="view-empty">카메라가 꺼져 있어요</p>
+    </div>
+
+    <p class="message" id="message" role="alert" hidden></p>
+    <button class="btn btn--primary" type="button" id="camera-btn">카메라 켜기</button>
+    <p class="note">영상은 이 기기 안에서만 분석되고 저장·전송되지 않아요.</p>
+  </main>
+
+  <!-- 2. 실시간 감지 -->
+  <main class="page page--live" id="page-live" hidden>
+    <header class="live-header">
+      <span class="live-header__time" id="clock-wrap"><i></i><span id="clock">00:00:00</span></span>
+      <span id="status">대기 중</span>
+    </header>
+    <div class="view view--live" id="live-view">
+      <p class="countdown" id="countdown" role="status" hidden></p>
+      <!-- 경고 카드. 좌석·이름·수험번호는 체험용 예시 값 -->
+      <div class="warning" id="warning" role="alert" hidden>
+        <b class="warning__head">해당 학생에게 주의를 주십시오</b>
+        <div class="warning__body">
+          <b id="warning-action"></b>
+          <div class="warning__who">
+            <b class="warning__seat">A3</b>
+            <b class="warning__name">홍길동</b>
+            <b class="warning__no">132456</b>
+          </div>
+        </div>
+      </div>
+    </div>
+    <footer class="live-footer">
+      <p class="hint" id="hint">촬영을 시작하면 3초 동안 바른 자세를 기억해요.</p>
+      <button class="btn btn--primary" type="button" id="record-btn">촬영 시작</button>
+    </footer>
+  </main>
+
+  <!-- 3. 행동 감지 알림 -->
+  <main class="page" id="page-result" hidden>
+    <h1 class="title">행동 감지 알림</h1>
+    <p class="sub" id="summary"></p>
+    <ul class="counts" id="counts"></ul>
+    <ol class="alerts" id="alerts"></ol>
+    <button class="btn btn--primary" type="button" id="again-btn">다시 체험하기</button>
+  </main>
+
+  <script src="detector.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
