@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>체포하겠어</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="onboarding">
+  <img class="onboarding__logo" src="logo-wordmark-red.png" alt="체포하겠어" />
+  <script>
+    // 2초 보여준 뒤 천천히 사라지고 닉네임 화면으로 (그 화면은 천천히 나타남)
+    setTimeout(() => {
+      document.body.classList.add("is-leaving");
+      setTimeout(() => location.replace("index.html"), 1200);
+    }, 2000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>부정행위 감지 체험</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 1. 닉네임 (onboarding.html 다음 화면) -->
+  <main class="page page--nick" id="page-nick">
+    <div class="nick">
+      <label class="title" for="nickname">닉네임을 입력해주세요</label>
+      <input class="nick__input" type="text" id="nickname" maxlength="12" placeholder="닉네임" autocomplete="off" />
+      <p class="message" id="nick-message" role="alert" hidden></p>
+    </div>
+    <div class="foot">
+      <button class="btn btn--primary" type="button" id="nick-btn">다음</button>
+      <p class="note foot__note"></p>
+    </div>
+  </main>
+
+  <!-- 2. 카메라 연결 확인 -->
+  <main class="page" id="page-check" hidden>
+    <h1 class="title">카메라 연결을 확인해주세요</h1>
+    <p class="sub">휴대폰을 책상에 세워 두고, 상반신이 보이게 앉아주세요.</p>
+
+    <ul class="check-list">
+      <li><span>카메라 연결</span><span class="pill pill--wait" data-check="camera">점검 대기</span></li>
+      <li><span>얼굴·자세 인식 점검</span><span class="pill pill--wait" data-check="face">점검 대기</span></li>
+    </ul>
+
+    <!-- 영상은 여기와 감지 화면이 하나를 함께 씀 (app.js 가 옮김) -->
+    <div class="view" id="check-view">
+      <div class="view__stage" id="stage">
+        <video id="video" muted playsinline></video>
+        <span class="box" id="box" hidden><span class="box__label" id="box-label"></span></span>
+      </div>
+      <p class="view__empty" id="view-empty">카메라가 꺼져 있어요</p>
+    </div>
+
+    <p class="message" id="message" role="alert" hidden></p>
+    <div class="foot">
+      <button class="btn btn--primary" type="button" id="camera-btn">카메라 켜기</button>
+      <p class="note foot__note">영상은 저장하지 않고, 감지된 행동만 기록해요.</p>
+    </div>
+  </main>
+
+  <!-- 3. 실시간 감지 -->
+  <main class="page page--live" id="page-live" hidden>
+    <header class="live-header">
+      <span class="live-header__time" id="clock-wrap"><i></i><span id="clock">00:00:00</span></span>
+      <span id="status">대기 중</span>
+    </header>
+    <div class="view view--live" id="live-view">
+      <p class="countdown" id="countdown" role="status" hidden></p>
+      <!-- 경고 카드. 좌석·이름·수험번호는 체험용 예시 값 -->
+      <div class="warning" id="warning" role="alert" hidden>
+        <b class="warning__head">해당 학생에게 주의를 주십시오</b>
+        <div class="warning__body">
+          <b id="warning-action"></b>
+          <div class="warning__who">
+            <b class="warning__seat">A3</b>
+            <b class="warning__name">홍길동</b>
+            <b class="warning__no">132456</b>
+          </div>
+        </div>
+      </div>
+    </div>
+    <footer class="live-footer">
+      <button class="btn btn--primary" type="button" id="record-btn">촬영 시작</button>
+      <p class="hint foot__note" id="hint">촬영을 시작하면 3초 동안 바른 자세를 기억해요.</p>
+    </footer>
+  </main>
+
+  <!-- 4. 행동 감지 알림 -->
+  <main class="page" id="page-result" hidden>
+    <h1 class="title">행동 감지 알림</h1>
+    <div class="scroll">
+      <p class="sub" id="summary"></p>
+      <p class="total" id="total"></p>
+      <ul class="counts" id="counts"></ul>
+      <ol class="alerts" id="alerts"></ol>
+    </div>
+    <div class="foot">
+      <div class="btn-row">
+        <button class="btn" type="button" id="rank-btn">내 랭킹</button>
+        <button class="btn btn--primary" type="button" id="again-btn">다시 체험하기</button>
+      </div>
+      <p class="note foot__note" id="saved" role="status"></p>
+    </div>
+  </main>
+
+  <!-- 5. 랭킹 -->
+  <main class="page" id="page-rank" hidden>
+    <h1 class="title">부정행위 의심 랭킹</h1>
+    <p class="sub" id="rank-summary">점수가 높을수록 부정 행위 의심이 커요</p>
+    <ol class="ranking" id="ranking"></ol>
+    <div class="foot">
+      <div class="btn-row">
+        <button class="btn" type="button" id="back-btn">결과 보기</button>
+        <button class="btn btn--primary" type="button" id="rank-again-btn">다시 체험하기</button>
+      </div>
+      <p class="note foot__note"></p>
+    </div>
+  </main>
+
+  <script src="detector.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
