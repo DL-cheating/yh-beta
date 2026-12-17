@@ -119,8 +119,7 @@ body {
 .live-header { display: flex; justify-content: space-between; padding: var(--pad) var(--pad) 14px; font-size: 14px; }
 .live-header__time { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
 .live-header__time i { width: 8px; height: 8px; border-radius: 50%; background: #6b6f76; }
-.is-recording i { background: #df2a2d; animation: blink 1s steps(2, start) infinite; }
-@keyframes blink { to { visibility: hidden; } }
+.is-recording i { background: #df2a2d; }
 .view--live { flex: 1; height: auto; min-height: 0; border-radius: 0; }
 .live-footer { display: flex; flex-direction: column; gap: 8px; padding: 14px var(--pad) var(--pad); }
 .hint { font-size: 12px; line-height: 18px; color: #c4c9d0; text-align: center; }
