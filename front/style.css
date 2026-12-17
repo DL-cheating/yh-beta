@@ -41,6 +41,8 @@ body {
 .onboarding.is-leaving { opacity: 0; }
 .page--nick { animation: fade-in 1.2s ease; }
 @keyframes fade-in { from { opacity: 0; } }
+/* 영상(848×480)에서 고양이와 바닥선이 있는 y 210~330 만 보이게 위아래를 잘라 닉네임 페이지 폭에 맞춤 */
+.nick__video { display: block; flex: none; width: 100%; aspect-ratio: 848 / 120; margin: 8px 0 0; object-fit: cover; object-position: center 58.3%; filter: brightness(1.01); /* 영상 배경(#fdfdfd)을 페이지 흰색에 맞춤 */ -webkit-mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent); mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent); /* 양옆에서 고양이가 갑자기 잘려 보이지 않게 흐리게 */ pointer-events: none; }
 .nick { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 16px; }
 .nick__input { min-height: 48px; padding: 0 12px; border: 1px solid #d7d7d7; border-radius: 10px; font: inherit; font-size: 16px; text-align: center; }
 /* 내용이 길어도 아래 버튼은 같은 자리에 있게 가운데만 스크롤 */
