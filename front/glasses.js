@@ -150,7 +150,7 @@
         if (observed === state) return (pending = null), (times = []), null;
         if (observed !== pending) (pending = observed), (times = [now]);
         else times.push(now);
-        if (times.length < 4) return null;
+        if (times.length < 3) return null;
         state = observed;
         pending = null;
         times = [];
