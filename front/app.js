@@ -6,7 +6,7 @@
   const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
   const MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task";
   const GLASSES_EVERY = 500; // 안경은 이 간격으로 확인 (자세보다 무거움)
-  const WARN_MIN_MS = 2000; // 경고 카드는 행동을 금방 멈춰도 최소 이만큼 보임
+  const WARN_MS = 2000; // 경고는 행동 한 번에 이 시간만 보임 (행동이 이어져도 다시 띄우지 않음)
 
   const $ = (id) => document.getElementById(id);
   const video = $("video");
@@ -28,7 +28,7 @@
   let alerts = [];
   let goodFrames = 0;
   let wakeLock = null;
-  let warnUntil = {}; // 행동 → 경고 카드를 이때까지는 보임
+  let warnUntil = {}; // 행동 → 경고를 보이는 마지막 시각
   let saving = null; // 이번 기록 저장 → 기록 id
   const SUSPECT_SHARE = 0.1; // 전체에서 상위 10%(올림)를 빨간색 의심으로 표시 (0점은 제외)
 
@@ -77,6 +77,12 @@
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
       video.srcObject = stream;
+      // 다른 앱으로 가거나 권한이 꺼져 카메라가 멈추면 검은 화면으로
+      stream.getVideoTracks().forEach((t) => {
+        t.addEventListener("ended", () => setCameraOn(false));
+        t.addEventListener("mute", () => setCameraOn(false));
+        t.addEventListener("unmute", () => setCameraOn(true));
+      });
       await video.play();
     } catch (e) {
       stopCamera();
@@ -84,7 +90,6 @@
       return fail("카메라를 켤 수 없어요. 브라우저 설정에서 카메라 권한을 허용해주세요.");
     }
     setCheck("camera", "done", "점검 완료");
-    $("view-empty").hidden = true;
 
     setCheck("face", "wait", "불러오는 중");
     try {
@@ -105,6 +110,14 @@
   function stopCamera() {
     stream?.getTracks().forEach((t) => t.stop());
     stream = null;
+    video.srcObject = null;
+    setCameraOn(false);
+  }
+
+  function setCameraOn(on) {
+    $("stage").classList.toggle("is-on", on);
+    $("view-empty").hidden = on;
+    if (!on) $("box").hidden = true;
   }
 
   /* 사람 박스 (영상이 좌우 반전이라 x 도 반전) */
@@ -152,7 +165,7 @@
       const key = state.update(now, sample);
       if (key && phase === "recording") {
         alerts.push({ time: clock(now - startedAt), key });
-        warnUntil[key] = performance.now() + WARN_MIN_MS;
+        warnUntil[key] = performance.now() + WARN_MS;
         navigator.vibrate?.(200);
       }
     } catch (e) {
@@ -181,17 +194,17 @@
       if (left <= 0) finishCalibration(now);
     } else if (phase === "recording") {
       const { earL, earR } = result;
-      const { started, active } = tracker.update(m, now, { earL, earR });
+      const { started } = tracker.update(m, now, { earL, earR });
       const time = clock(now - startedAt);
       $("clock").textContent = time;
       started.forEach((key) => alerts.push({ time, key }));
       if (started.length) navigator.vibrate?.(200);
-      label = active.map((k) => BEHAVIORS[k].label).join("\n"); // 여러 행동은 위에서 아래로
-      started.forEach((key) => (warnUntil[key] = now + WARN_MIN_MS));
+      started.forEach((key) => (warnUntil[key] = now + WARN_MS));
       const card = Object.keys(BEHAVIORS)
-        .filter((k) => BEHAVIORS[k].card && (active.includes(k) || now < warnUntil[k]))
+        .filter((k) => BEHAVIORS[k].card && now < warnUntil[k])
         .map((k) => BEHAVIORS[k].label)
-        .join("\n");
+        .join("\n"); // 여러 행동은 위에서 아래로
+      label = card; // 얼굴 상자의 빨간 표시도 경고와 함께 사라짐
       $("warning").hidden = !card;
       if (card && $("warning-action").textContent !== card) $("warning-action").textContent = card; // 같은 문구는 다시 읽어주지 않게
     }
@@ -328,6 +341,11 @@
     }
   }
 
+  video.addEventListener("playing", () => setCameraOn(true));
+  video.addEventListener("pause", () => setCameraOn(false));
+  video.addEventListener("emptied", () => setCameraOn(false));
+  // 화면으로 돌아왔을 때 멈춘 영상을 다시 재생
+  document.addEventListener("visibilitychange", () => !document.hidden && stream && video.play().catch(() => {}));
   video.addEventListener("loadedmetadata", setRatio);
   video.addEventListener("resize", setRatio); // 휴대폰을 돌리면 영상 비율이 바뀜
   function setRatio() {

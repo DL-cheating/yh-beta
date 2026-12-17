@@ -72,7 +72,11 @@ body {
   aspect-ratio: var(--ratio, 0.75);
 }
 .view__stage video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
-.view__empty { position: absolute; color: #8a929c; font-size: 13px; }
+.view__empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #8a929c; font-size: 13px; text-align: center; }
+/* 카메라가 꺼져 있으면 검은 화면과 글자만 (휴대폰이 그리는 재생 아이콘이 보이지 않게 영상을 숨김) */
+.view__stage:not(.is-on) video { visibility: hidden; }
+.view__stage video::-webkit-media-controls,
+.view__stage video::-webkit-media-controls-start-playback-button { display: none !important; -webkit-appearance: none; }
 
 .box { position: absolute; border: 3px solid rgba(35, 190, 55, 0.8); pointer-events: none; }
 .box--warn { border-color: rgba(221, 43, 43, 0.85); }
@@ -160,8 +164,12 @@ body {
 
 .countdown {
   position: absolute;
-  left: 16px;
-  right: 16px;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%); /* 카메라 화면 한가운데 */
+  width: max-content;
+  max-width: calc(100% - 32px);
+  word-break: keep-all; /* 좁으면 띄어쓰기에서만 줄바꿈 */
   z-index: 2;
   padding: 14px;
   border-radius: 10px;
@@ -169,7 +177,7 @@ body {
   font-weight: 700;
   line-height: 1.5;
 }
-.countdown { top: 26px; background: rgba(0, 0, 0, 0.7); font-size: 16px; }
+.countdown { background: #000; color: #fff; font-size: 16px; }
 
 /* 결과 */
 .total { font-size: 28px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
@@ -200,7 +208,14 @@ body {
 @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: #c4c9d0 transparent; } }
 .alerts li.empty { justify-content: center; color: #8a929c; }
 
-/* 경고 카드 깜빡임: 1초에 한 번 */
-.warning:not([hidden]) { animation: warn-blink 1s ease-in-out infinite; }
-@keyframes warn-blink { 50% { opacity: 0.25; } }
-@media (prefers-reduced-motion: reduce) { .warning:not([hidden]) { animation: none; } }
+/* 행동 감지 알림: 좁은 화면에서는 글자와 여백만 조금 줄임 (넓으면 원래 크기 그대로) */
+#page-result { word-break: keep-all; }
+#page-result .sub { font-size: clamp(11.5px, 3.6vw, 13px); }
+#page-result .total { font-size: clamp(24px, 7.8vw, 28px); }
+#page-result .counts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(6px, 2vw, 8px); }
+#page-result .counts li { flex-wrap: wrap; align-items: center; column-gap: 4px; padding: 10px clamp(8px, 3vw, 12px); font-size: clamp(11px, 3.4vw, 13px); }
+#page-result .counts li span, #page-result .counts li b { white-space: nowrap; } /* 모자라면 점수가 통째로 다음 줄 */
+#page-result .counts li b { margin-left: auto; }
+#page-result .alerts li { font-size: clamp(11.5px, 3.6vw, 13px); }
+#page-result .btn { padding-inline: 8px; font-size: clamp(14px, 4.3vw, 16px); white-space: nowrap; }
+#page-result .note { font-size: clamp(10.5px, 3.2vw, 12px); }
