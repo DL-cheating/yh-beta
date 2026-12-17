@@ -12,11 +12,11 @@
   // hold: 이 시간 이상 계속되면 경고 1건
   // weight: 점수 가중치 (1회 = 1점 × weight, 없으면 1)
   const BEHAVIORS = {
-    look: { label: "두리번거리기", hold: 3000, release: 1500, card: true }, // card: 경고 카드를 띄우는 행동 · release: 아래 RELEASE 대신
-    away: { label: "자리비움", card: true, hold: 4500, weight: 10 },
-    tilt: { label: "몸 기울기 변화", card: true, hold: 2700 },
-    earL: { label: "왼쪽 귀", card: true, hold: 2100 },
-    earR: { label: "오른쪽 귀", card: true, hold: 2100 },
+    look: { label: "두리번거리기", hold: 1650, release: 1500, card: true }, // card: 경고 카드를 띄우는 행동 · release: 아래 RELEASE 대신
+    away: { label: "자리비움", card: true, hold: 2475, weight: 10 },
+    tilt: { label: "몸 기울기 변화", card: true, hold: 1485 },
+    earL: { label: "왼쪽 귀", card: true, hold: 1155 },
+    earR: { label: "오른쪽 귀", card: true, hold: 1155 },
     glassesOff: { label: "안경 벗기", card: true }, // 안경은 glasses.js 가 확정하므로 hold 없음
     glassesOn: { label: "안경 쓰기", card: true },
   };
