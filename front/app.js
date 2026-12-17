@@ -5,7 +5,9 @@
   const CALIBRATE_MS = 3000;
   const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
   const MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task";
-  const GLASSES_EVERY = 500; // 안경은 이 간격으로 확인 (자세보다 무거움)
+  const GLASSES_EVERY = 300; // 안경은 이 간격으로 확인 (자세보다 무거움)
+  const EAR_KEYS = ["earL", "earR"];
+  const EAR_AROUND_GLASSES = 5000; // 안경 벗기·쓰기 전후 이 시간 안의 귀 판정은 안경을 만진 것으로 보고 제외
   const WARN_MS = 2000; // 경고는 행동 한 번에 이 시간만 보임 (행동이 이어져도 다시 띄우지 않음)
 
   const $ = (id) => document.getElementById(id);
@@ -17,6 +19,12 @@
   let glassesAt = 0;
   let glassesBusy = false;
   let glassesScore = null;
+  let glassesEventAt = -Infinity; // 안경 벗기·쓰기가 확정된 시각. 손이 귀 옆을 지나가므로 이 전후의 귀 판정은 버림
+  let handOn = false; // 지금 손이 얼굴 쪽에 올라가 있는지
+  let handAt = -Infinity; // 손이 얼굴 쪽으로 올라가 있던 마지막 시각
+  const HAND_WINDOW = 4000; // 안경 벗기·쓰기는 이 시간 안에 손이 올라갔어야 인정
+  let leaning = false; // 몸을 기울이거나 고개를 갸웃·앞으로 숙이는 중이면 안경 판정을 쉼 (안경이 달라 보여 벗은 것으로 오인)
+  let glassesClear = null; // 정면 얼굴이 온전히 보이는지 (아니면 안경 판정을 건너뜀)
   let lastVideoTime = -1;
   let stream = null;
   // idle(카메라 꺼짐) → check(점검) → ready(감지 화면 대기) → calibrating → recording → result
@@ -159,12 +167,17 @@
     glassesBusy = true;
     glassesAt = now;
     try {
-      const sample = await Glasses.read(video, video.videoWidth, video.videoHeight);
+      let sample = await Glasses.read(video, video.videoWidth, video.videoHeight);
+      if (sample && leaning) sample = { ...sample, clear: false };
       if (state !== glasses) return;
       glassesScore = sample?.score ?? null;
-      const key = state.update(now, sample);
+      glassesClear = sample ? sample.clear : null;
+      const key = state.update(now, sample, now - handAt <= HAND_WINDOW, handOn);
       if (key && phase === "recording") {
-        alerts.push({ time: clock(now - startedAt), key });
+        glassesEventAt = now;
+        alerts = alerts.filter((a) => !(EAR_KEYS.includes(a.key) && now - a.at <= EAR_AROUND_GLASSES)); // 직전 귀 판정 취소
+        EAR_KEYS.forEach((k) => (warnUntil[k] = 0));
+        alerts.push({ time: clock(now - startedAt), key, at: now });
         warnUntil[key] = performance.now() + WARN_MS;
         navigator.vibrate?.(200);
       }
@@ -178,10 +191,18 @@
   function handle(result, now) {
     const lm = result.keypoints;
     const m = measure(lm, video.videoWidth, video.videoHeight);
+    leaning =
+      !!(base && m && !m.partial) &&
+      (Math.abs(m.angle - base.angle) > 5 ||
+        (m.roll !== null && base.roll !== null && Math.abs(m.roll - base.roll) > 8) ||
+        m.width > base.width * 1.35 ||
+        Math.abs(m.center - base.center) > base.width * 0.3);
+    handOn = !!((m && !m.partial && m.handUp) || result.earL || result.earR);
+    if (handOn) handAt = now;
     let label = "";
 
     if (phase === "check") {
-      goodFrames = m ? goodFrames + 1 : 0;
+      goodFrames = m && !m.partial ? goodFrames + 1 : 0;
       if (goodFrames === 10) {
         setCheck("face", "done", "점검 완료");
         $("camera-btn").disabled = false;
@@ -197,15 +218,17 @@
       const { started } = tracker.update(m, now, { earL, earR });
       const time = clock(now - startedAt);
       $("clock").textContent = time;
-      started.forEach((key) => alerts.push({ time, key }));
-      if (started.length) navigator.vibrate?.(200);
-      started.forEach((key) => (warnUntil[key] = now + WARN_MS));
-      const card = Object.keys(BEHAVIORS)
-        .filter((k) => BEHAVIORS[k].card && now < warnUntil[k])
-        .map((k) => BEHAVIORS[k].label)
-        .join("\n"); // 여러 행동은 위에서 아래로
-      label = card; // 얼굴 상자의 빨간 표시도 경고와 함께 사라짐
+      // 안경을 벗고 쓰는 중에 손이 귀 옆을 지나가며 잡힌 귀는 제외
+      const fresh = started.filter((k) => !(EAR_KEYS.includes(k) && now - glassesEventAt < EAR_AROUND_GLASSES));
+      fresh.forEach((key) => alerts.push({ time, key, at: now }));
+      if (fresh.length) navigator.vibrate?.(200);
+      fresh.forEach((key) => (warnUntil[key] = now + WARN_MS));
+      const shown = Object.keys(BEHAVIORS).filter((k) => now < warnUntil[k]); // 행동 한 번에 2초
+      const labels = (keys) => keys.map((k) => BEHAVIORS[k].label).join("\n"); // 여러 행동은 위에서 아래로
+      const card = labels(shown.filter((k) => BEHAVIORS[k].card)); // 경고 팝업은 card 행동만
+      label = labels(shown); // 얼굴의 빨간 상자는 모든 행동 (두리번거리기 포함)
       $("warning").hidden = !card;
+      if (card) $("warning-nick").textContent = nickname() || "이름 없음";
       if (card && $("warning-action").textContent !== card) $("warning-action").textContent = card; // 같은 문구는 다시 읽어주지 않게
     }
     drawBox(lm, label);
@@ -219,8 +242,9 @@
     const yes = (v) => (v ? "O" : "X");
     $("hint").textContent =
       `손 ${seen(9)}${seen(10)} · 팔꿈치 ${seen(7)}${seen(8)} · 어깨 ${seen(5)}${seen(6)} · ` +
-      `귀 ${yes(result.earL)}${yes(result.earR)} · 안경 ${glassesScore === null ? "-" : glassesScore.toFixed(2)}` +
-      (base && m ? ` · 기울기 ${Math.round(m.angle - base.angle)}°` : "");
+      `귀 ${yes(result.earL)}${yes(result.earR)} · 안경 ${glassesScore === null ? "얼굴 없음" : glassesScore.toFixed(2) + (glassesClear ? "" : leaning ? "(기울어서 쉼)" : "(정면 아님)")} ${["벗은 상태", "쓴 상태"][glasses?.wearing] ?? "처음 상태 확인 중"} · 손 ${performance.now() - handAt <= HAND_WINDOW ? "O" : "X"}` +
+      (base && m && !m.partial ? ` · 기울기 ${Math.round(m.angle - base.angle)}°` : "") +
+      (base && m && m.yaw !== null && base.yaw !== null ? ` · 고개 좌우 ${(m.yaw - base.yaw).toFixed(2)} 위아래 ${(m.pitch - base.pitch).toFixed(2)}` : "");
   }
 
   function goLive() {
@@ -291,7 +315,8 @@
     saving = saveRecord(length);
   }
 
-  const nickname = () => $("nickname").value.trim();
+  const NICK_MAX = 15;
+  const nickname = () => Array.from($("nickname").value.trim()).slice(0, NICK_MAX).join(""); // 15자까지 (붙여넣기도 잘라냄)
 
   async function saveRecord(length) {
     const note = $("saved");

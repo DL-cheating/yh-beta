@@ -156,10 +156,7 @@ body {
   color: #313131;
   font-size: calc(18 * var(--u));
 }
-.warning__who { display: flex; align-items: center; justify-content: space-between; gap: calc(20 * var(--u)); }
-.warning__seat { width: calc(43 * var(--u)); }
-.warning__name { width: calc(91 * var(--u)); }
-.warning__no { width: calc(136 * var(--u)); }
+.warning__nick { align-self: center; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: center; } /* 닉네임은 한 줄로 */
 
 .countdown {
   position: absolute;
@@ -185,7 +182,7 @@ body {
 .ranking { display: flex; flex-direction: column; gap: 6px; list-style: none; }
 .ranking li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 2px solid transparent; border-radius: 8px; background: #f7f8fa; font-size: 14px; }
 .ranking li b { min-width: 34px; }
-.ranking li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ranking li span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } /* 닉네임은 한 줄로 */
 .ranking li small { display: block; font-size: 11px; color: #8a929c; }
 .ranking li.is-suspect { background: #ffebec; color: #c13332; }
 .ranking li.is-me { border-color: #3a77e8; }

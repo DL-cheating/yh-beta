@@ -5,7 +5,10 @@
   const SIZE = 640; // YuNet 입력 크기
   const FACE = 128; // FaceAttribNet 입력 크기
   // 쓰고 있다가 '벗음'으로 보려면 점수가 이 이하. 원본은 0.2 인데, 맨얼굴도 0.3 안팎이 나오는 경우가 있어 올림
-  const REMOVAL_MAX = 0.35;
+  const REMOVAL_MAX = 0.4; // 벗음: 이 미만. 점수만으로는 흔들려서 손이 얼굴에 올라간 뒤에만 인정함 (update 의 handNear)
+  const ON_MIN = 0.55; // 착용: 이 이상
+  const BASE_WORN = 0.45; // 처음 상태: 가운데 점수가 이 이상이면 쓴 상태
+  const FLAT_REMOVAL_MAX = 0.3; // 고개를 많이 숙였을 때
 
   let ort, detector, classifier, head;
 
@@ -50,22 +53,44 @@
 
     let best = null;
     for (const stride of [8, 16, 32]) {
-      const cls = out[`cls_${stride}`].data, obj = out[`obj_${stride}`].data, box = out[`bbox_${stride}`].data;
+      const cls = out[`cls_${stride}`].data, obj = out[`obj_${stride}`].data, box = out[`bbox_${stride}`].data, kps = out[`kps_${stride}`].data;
       const cols = SIZE / stride;
       for (let i = 0; i < cls.length; i++) {
         const score = Math.sqrt(Math.min(1, Math.max(0, cls[i])) * Math.min(1, Math.max(0, obj[i])));
-        if (score < 0.85) continue;
+        if (score < 0.7) continue; // 고개를 숙인 얼굴은 확실도가 낮아짐
         const bw = Math.exp(box[i * 4 + 2]) * stride, bh = Math.exp(box[i * 4 + 3]) * stride;
         const x = ((i % cols) + box[i * 4]) * stride - bw / 2, y = (Math.floor(i / cols) + box[i * 4 + 1]) * stride - bh / 2;
         const area = bw * bh;
-        if (!best || area > best.area) best = { area, x, y, bw, bh };
+        if (!best || area > best.area) {
+          // 눈·눈·코·입·입 위치
+          const points = [0, 1, 2, 3, 4].map((k) => [
+            ((i % cols) + kps[i * 10 + 2 * k]) * stride,
+            (Math.floor(i / cols) + kps[i * 10 + 2 * k + 1]) * stride,
+          ]);
+          best = { area, x, y, bw, bh, points };
+        }
       }
     }
     // 화면을 거의 채운 얼굴은 더 작게 줄여야 잡히기도 함
     if (!best) return side > SIZE / 2 ? findFace(source, w, h, SIZE / 2) : null;
     const left = Math.max(0, Math.round(best.x / s)), top = Math.max(0, Math.round(best.y / s));
     const right = Math.min(w, Math.round((best.x + best.bw) / s)), bottom = Math.min(h, Math.round((best.y + best.bh) / s));
-    return left < right && top < bottom ? [left, top, right, bottom] : null;
+    if (left >= right || top >= bottom) return null;
+    const found = [left, top, right, bottom];
+    const mx = w * 0.04, my = h * 0.04; // 가장자리에 살짝 걸친 것은 허용
+    const inside = best.x / s >= -mx && best.y / s >= -my && (best.x + best.bw) / s <= w + mx && (best.y + best.bh) / s <= h + my;
+    found.clear = inside && frontal(best.points, best.bw);
+    return found;
+  }
+
+  /** 정면 얼굴인지. 옆을 보면 두 눈이 가까워지고 코가 한쪽 눈으로 치우침 */
+  function frontal([eyeA, eyeB, nose], width) {
+    const dx = eyeB[0] - eyeA[0], dy = eyeB[1] - eyeA[1];
+    const length2 = dx * dx + dy * dy;
+    if (Math.sqrt(length2) < width * 0.2) return false;
+    if (Math.abs((Math.atan2(dy, dx) * 180) / Math.PI) > 12 && Math.abs(Math.abs((Math.atan2(dy, dx) * 180) / Math.PI) - 180) > 12) return false; // 얼굴이 많이 갸웃하면 안경이 달라 보임
+    const along = ((nose[0] - eyeA[0]) * dx + (nose[1] - eyeA[1]) * dy) / length2; // 두 눈 사이에서 코의 위치 (가운데 0.5)
+    return along > 0.08 && along < 0.92; // 고개를 숙이면 코가 눈 쪽으로 몰리므로 넉넉히
   }
 
   /** 얼굴 영역을 FACE×FACE 검은 바탕 가운데에 맞춰 줄인 [1,3,FACE,FACE] (RGB 0~1).
@@ -119,41 +144,51 @@
     return 1 / (1 + Math.exp(-Math.min(60, Math.max(-60, logit))));
   }
 
-  /** 지금 화면의 { score, box }. 얼굴이 없으면 null */
+  /** 지금 화면의 { score, box, clear }. 얼굴이 없으면 null. clear: 정면 얼굴이 온전히 보임 */
   async function read(source, w, h) {
     const box = await findFace(source, w, h);
-    return box && { box, score: await wearing(source, box) };
+    return box && { box, clear: box.clear, score: await wearing(source, box) };
   }
 
-  /** 같은 상태가 세 번(sampleMs 간격) 관찰돼야 벗기·쓰기로 확정. update() → "glassesOff" | "glassesOn" | null */
-  function createState(sampleMs = 500) {
-    let state = null, pending = null, times = [];
+  /** 안경을 쓴 상태 ↔ 벗은 상태를 따라가며, 바뀐 것을 확정한다. update() → "glassesOff" | "glassesOn" | null
+   *  - 처음 상태: 정면 얼굴 3번의 가운데 점수로 정함 (한 번의 오차로 뒤바뀌지 않게)
+   *  - 벗기: 쓰고 있다가 점수가 분명히 낮아짐 / 쓰기: 벗고 있다가 점수가 분명히 높아짐
+   *    → 두 가지는 번갈아서만 나오고, 애매한 점수(OFF_MAX~ON_MIN)는 세지 않음
+   *  - 얼굴이 없거나 옆·가장자리면 판정하지 않고, 세던 것도 처음부터 */
+  function createState() {
+    let state = null, pending = null, times = [], first = [], handSeen = false;
     return {
       get wearing() {
         return state;
       },
-      update(now, sample) {
+      // handNear: 최근에 손이 얼굴 쪽으로 올라갔는지. 안경을 벗거나 쓸 때는 반드시 손이 올라가므로, 손 없이 점수만 바뀐 것은 오류로 보고 무시
+      // handOn: 지금 손이 얼굴 쪽에 올라가 있는지. 손이 얼굴 앞에 있는 동안은 안경이 가려져 점수가 떨어지므로 판정하지 않고, 손을 내린 뒤의 점수로만 판정
+      update(now, sample, handNear = true, handOn = false) {
+        const reset = () => ((pending = null), (times = []), (handSeen = false), null);
         // 느린 기기에서는 확인 간격이 벌어지므로 넉넉히 잡음
-        if (times.length && now - times[0] > 12000) (pending = null), (times = []);
-        if (!sample) return null;
+        if (times.length && now - times[0] > 12000) reset();
+        if (!sample || sample.clear === false) return reset();
+        if (handOn) return null; // 손이 올라가 있는 동안은 세던 것을 멈추고(처음부터 다시 하지는 않음) 판단을 미룸
         const { score, box } = sample;
         if (state === null) {
-          // 처음에 분명하게 보인 상태가 기준 (알림 없음)
-          if (score <= REMOVAL_MAX || score >= 0.6) state = score >= 0.5 ? 1 : 0;
+          first.push(score);
+          if (first.length >= 3) state = [...first].sort((a, b) => a - b)[1] >= BASE_WORN ? 1 : 0; // 알림 없음
           return null;
         }
-        const observed = score >= 0.5 ? 1 : 0;
-        // 약한 '미착용'은 안경테나 눈이 가려졌을 때가 많음
-        if (state === 1 && !observed && score > REMOVAL_MAX) return null;
-        // 고개를 많이 숙여 얼굴이 납작해지면 벗었다고 보지 않음
-        if (state === 1 && !observed && box[3] - box[1] < 0.75 * (box[2] - box[0])) return null;
-        if (observed === state) return (pending = null), (times = []), null;
-        if (observed !== pending) (pending = observed), (times = [now]);
+        // 분명히 낮을 때만 '벗음', 분명히 높을 때만 '착용'
+        const flat = box[3] - box[1] < 0.75 * (box[2] - box[0]); // 고개를 숙여 얼굴이 납작함
+        const observed = score >= (flat ? ON_MIN - 0.07 : ON_MIN) ? 1 : score < REMOVAL_MAX ? 0 : null;
+        if (observed === null) return reset();
+        // 고개를 많이 숙여 얼굴이 납작하면 안경이 잘 안 보이므로 점수가 더 낮아야 '벗음'
+        if (state === 1 && !observed && flat && score > FLAT_REMOVAL_MAX) return reset();
+        if (observed === state) return reset();
+        if (observed !== pending) (pending = observed), (times = [now]), (handSeen = false);
         else times.push(now);
-        if (times.length < 2) return null;
+        handSeen ||= handNear; // 바뀌기 시작한 때부터 확정될 때까지 한 번이라도 손이 올라가 있었으면 됨 (확인이 느려도 놓치지 않게)
+        if (times.length < 2) return null; // 점수가 한 번 튄 것에 속지 않게 연속 2번
+        if (!handSeen) return null; // 손이 올라간 적이 없으면 확정하지 않음 (손이 올라오면 그때 확정)
         state = observed;
-        pending = null;
-        times = [];
+        reset();
         return observed ? "glassesOn" : "glassesOff";
       },
     };

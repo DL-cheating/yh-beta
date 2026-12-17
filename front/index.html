@@ -11,7 +11,7 @@
   <main class="page page--nick" id="page-nick">
     <div class="nick">
       <label class="title" for="nickname">닉네임을 입력해주세요</label>
-      <input class="nick__input" type="text" id="nickname" maxlength="12" placeholder="닉네임" autocomplete="off" />
+      <input class="nick__input" type="text" id="nickname" maxlength="15" placeholder="닉네임" autocomplete="off" />
       <p class="message" id="nick-message" role="alert" hidden></p>
     </div>
     <div class="foot">
@@ -53,16 +53,12 @@
     </header>
     <div class="view view--live" id="live-view">
       <p class="countdown" id="countdown" role="status" hidden></p>
-      <!-- 경고 카드. 좌석·이름·수험번호는 체험용 예시 값 -->
+      <!-- 경고 카드. 아래 줄에는 사용자의 닉네임 -->
       <div class="warning" id="warning" role="alert" hidden>
         <b class="warning__head">해당 학생에게 주의를 주십시오</b>
         <div class="warning__body">
           <b id="warning-action"></b>
-          <div class="warning__who">
-            <b class="warning__seat">A3</b>
-            <b class="warning__name">홍길동</b>
-            <b class="warning__no">132456</b>
-          </div>
+          <b class="warning__nick" id="warning-nick"></b>
         </div>
       </div>
     </div>
