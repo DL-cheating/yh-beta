@@ -1,0 +1,18 @@
+// Firebase 콘솔 → Firestore Database → 규칙 에 붙여넣고 게시
+// 누구나 읽고 새 기록을 추가할 수 있고, 고치거나 지우는 것은 콘솔에서만 가능
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /records/{id} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['nickname', 'total', 'length', 'alerts', 'createdAt'])
+        && request.resource.data.nickname is string
+        && request.resource.data.nickname.size() > 0 && request.resource.data.nickname.size() <= 24
+        && request.resource.data.total is int
+        && request.resource.data.total >= 0 && request.resource.data.total <= 10000
+        && request.resource.data.length is string && request.resource.data.length.size() <= 12
+        && request.resource.data.alerts is string && request.resource.data.alerts.size() <= 50000
+        && request.resource.data.createdAt is timestamp;
+    }
+  }
+}

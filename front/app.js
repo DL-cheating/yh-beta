@@ -1,16 +1,23 @@
 /* 체험판 화면: 카메라 점검 → 촬영(경고) → 알림 목록
- * 영상은 녹화·저장하지 않음. 사진을 한 장씩 분석 서버(server/server.py)로 보내 판정만 받음.
- * 촬영이 끝나면 닉네임과 행동 기록(시각·행동·점수)만 서버에 저장함 */
+ * 영상은 녹화·저장·전송하지 않고 브라우저 안에서만 분석함.
+ * 촬영이 끝나면 닉네임과 행동 기록(시각·행동·점수)만 저장함 (store.js) */
 (function () {
   const CALIBRATE_MS = 3000;
-  const SEND_SIDE = 1280; // 서버로 보내는 사진의 긴 변 (px)
+  const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+  const MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task";
+  const GLASSES_EVERY = 500; // 안경은 이 간격으로 확인 (자세보다 무거움)
   const WARN_MIN_MS = 2000; // 경고 카드는 행동을 금방 멈춰도 최소 이만큼 보임
 
   const $ = (id) => document.getElementById(id);
   const video = $("video");
-  const { BEHAVIORS, points, measure, calibrate, createTracker } = Detector;
+  const { BEHAVIORS, points, toKeypoints, ears, measure, calibrate, createTracker } = Detector;
 
-  const canvas = document.createElement("canvas");
+  let detector = null;
+  let glasses = null; // 벗기·쓰기 상태 (촬영할 때마다 새로)
+  let glassesAt = 0;
+  let glassesBusy = false;
+  let glassesScore = null;
+  let lastVideoTime = -1;
   let stream = null;
   // idle(카메라 꺼짐) → check(점검) → ready(감지 화면 대기) → calibrating → recording → result
   let phase = "idle";
@@ -22,7 +29,7 @@
   let goodFrames = 0;
   let wakeLock = null;
   let warnUntil = {}; // 행동 → 경고 카드를 이때까지는 보임
-  let saving = null; // 이번 기록 저장 → 파일 이름
+  let saving = null; // 이번 기록 저장 → 기록 id
   const SUSPECT_SHARE = 0.1; // 전체에서 상위 10%(올림)를 빨간색 의심으로 표시 (0점은 제외)
 
   function show(name) {
@@ -48,21 +55,14 @@
     return [Math.floor(t / 3600), Math.floor((t % 3600) / 60), t % 60].map((n) => String(n).padStart(2, "0")).join(":");
   }
 
-  async function checkServer() {
-    const res = await fetch("health", { cache: "no-store" });
-    if (!res.ok) throw new Error(`health ${res.status}`);
-  }
-
-  /* 지금 화면 한 장을 서버로 보내 판정을 받음 */
-  async function analyze() {
-    const s = Math.min(1, SEND_SIDE / Math.max(video.videoWidth, video.videoHeight));
-    canvas.width = Math.round(video.videoWidth * s);
-    canvas.height = Math.round(video.videoHeight * s);
-    canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.85));
-    const res = await fetch("frame", { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: blob });
-    if (!res.ok) throw new Error(`frame ${res.status}`);
-    return res.json();
+  async function loadDetector() {
+    const { PoseLandmarker, FilesetResolver } = await import(`${MP}/vision_bundle.mjs`);
+    const files = await FilesetResolver.forVisionTasks(`${MP}/wasm`);
+    return PoseLandmarker.createFromOptions(files, {
+      baseOptions: { modelAssetPath: MODEL, delegate: "GPU" }, // CPU 로 두면 안경 계산이 밀림
+      runningMode: "VIDEO",
+      numPoses: 1,
+    });
   }
 
   async function startCamera() {
@@ -88,11 +88,12 @@
 
     setCheck("face", "wait", "불러오는 중");
     try {
-      await checkServer();
+      detector ||= await loadDetector();
+      await Glasses.load();
     } catch (e) {
       console.warn(e);
       setCheck("face", "miss", "불러오기 실패");
-      return fail("분석 서버에 연결할 수 없어요. server/server.py 를 실행한 뒤 그 주소로 열어주세요.");
+      return fail("인식 모델을 불러오지 못했어요. 인터넷 연결을 확인해주세요.");
     }
     setCheck("face", "wait", "점검 중");
     $("camera-btn").textContent = "얼굴과 어깨가 보이게 앉아주세요";
@@ -124,26 +125,40 @@
     $("box-label").textContent = label;
   }
 
-  /* 한 장 보내고 답이 오면 다음 장. 카메라를 끄거나 다시 켜면 이 반복은 끝남 */
-  async function loop(mine) {
-    while (stream === mine) {
-      await new Promise(requestAnimationFrame);
-      if (stream !== mine || video.readyState < 2) continue;
-      const now = performance.now();
-      let result;
-      try {
-        result = await analyze();
-      } catch (e) {
-        console.warn(e);
-        if (stream !== mine) return;
-        $("status").textContent = "서버 연결 끊김";
-        $("warning").hidden = true;
-        await new Promise((done) => setTimeout(done, 1000));
-        continue;
+  /* 새 화면이 올 때마다 판정. 카메라를 끄거나 다시 켜면 이 반복은 끝남 */
+  function loop(mine) {
+    if (stream !== mine) return;
+    requestAnimationFrame(() => loop(mine));
+    if (video.readyState < 2 || video.currentTime === lastVideoTime) return;
+    lastVideoTime = video.currentTime;
+    const now = performance.now();
+    const found = detector.detectForVideo(video, now).landmarks[0];
+    const { videoWidth: w, videoHeight: h } = video;
+    checkGlasses(now);
+    handle({ keypoints: toKeypoints(found), ...(found ? ears(found, w, h) : { earL: false, earR: false }) }, now);
+  }
+
+  /* 안경은 따로 확인. 촬영 시작 직후에 처음 상태를 기억하고, 바뀌면 1건 */
+  async function checkGlasses(now) {
+    const state = glasses;
+    if (!state || glassesBusy || now - glassesAt < GLASSES_EVERY) return;
+    if (phase !== "calibrating" && phase !== "recording") return;
+    glassesBusy = true;
+    glassesAt = now;
+    try {
+      const sample = await Glasses.read(video, video.videoWidth, video.videoHeight);
+      if (state !== glasses) return;
+      glassesScore = sample?.score ?? null;
+      const key = state.update(now, sample);
+      if (key && phase === "recording") {
+        alerts.push({ time: clock(now - startedAt), key });
+        warnUntil[key] = performance.now() + WARN_MIN_MS;
+        navigator.vibrate?.(200);
       }
-      if (stream !== mine) return;
-      if ($("status").textContent === "서버 연결 끊김") $("status").textContent = phase === "recording" ? "감지 중" : "대기 중";
-      handle(result, now);
+    } catch (e) {
+      console.warn(e);
+    } finally {
+      glassesBusy = false;
     }
   }
 
@@ -191,7 +206,7 @@
     const yes = (v) => (v ? "O" : "X");
     $("hint").textContent =
       `손 ${seen(9)}${seen(10)} · 팔꿈치 ${seen(7)}${seen(8)} · 어깨 ${seen(5)}${seen(6)} · ` +
-      `귀 ${yes(result.earL)}${yes(result.earR)}` +
+      `귀 ${yes(result.earL)}${yes(result.earR)} · 안경 ${glassesScore === null ? "-" : glassesScore.toFixed(2)}` +
       (base && m ? ` · 기울기 ${Math.round(m.angle - base.angle)}°` : "");
   }
 
@@ -212,6 +227,7 @@
     samples = [];
     alerts = [];
     warnUntil = {};
+    glasses = Glasses.createState(GLASSES_EVERY);
     startedAt = performance.now();
     $("countdown").hidden = false;
     $("record-btn").disabled = true;
@@ -236,7 +252,7 @@
     $("status").textContent = "감지 중";
     $("record-btn").textContent = "촬영 종료";
     $("record-btn").className = "btn btn--primary btn--stop";
-    $("hint").textContent = "고개 돌리기, 손을 귀에 대기, 몸 기울이기, 자리 비우기를 해보세요.";
+    $("hint").textContent = "고개 돌리기, 손을 귀에 대기, 몸 기울이기, 안경 벗기·쓰기, 자리 비우기를 해보세요.";
   }
 
   function finish() {
@@ -267,25 +283,20 @@
   async function saveRecord(length) {
     const note = $("saved");
     note.textContent = "행동 기록 저장 중…";
-    const body = { nickname: nickname(), length, alerts: alerts.map((a) => ({ time: a.time, label: BEHAVIORS[a.key].label, points: points(a.key, 1) })) };
-    let reason = "";
-    for (let i = 0; i < 3; i++) {
-      if (i) await new Promise((done) => setTimeout(done, 3000));
-      try {
-        const res = await fetch("record", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-        if (!res.ok) {
-          reason = `서버 오류 ${res.status}`;
-          break; // 다시 보내도 같은 결과
-        }
-        const { file } = await res.json();
-        note.textContent = "영상은 저장하지 않고 행동 기록만 저장해요.";
-        return file;
-      } catch (e) {
-        console.warn(e);
-        reason = "서버에 연결할 수 없음";
-      }
+    const record = {
+      nickname: nickname() || "이름 없음",
+      total: alerts.reduce((sum, a) => sum + points(a.key, 1), 0),
+      length,
+      alerts: alerts.map((a) => ({ time: a.time, label: BEHAVIORS[a.key].label, points: points(a.key, 1) })),
+    };
+    try {
+      const id = await Store.save(record);
+      note.textContent = "영상은 저장하지 않고 행동 기록만 저장해요.";
+      return id;
+    } catch (e) {
+      console.warn(e);
+      note.textContent = `행동 기록을 저장하지 못했어요 (${e.status ? `오류 ${e.status}` : "인터넷 연결 확인"}).`;
     }
-    note.textContent = `행동 기록을 저장하지 못했어요 (${reason}). 서버가 켜져 있는지 확인해주세요.`;
   }
 
   const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -296,20 +307,18 @@
     show("rank");
     try {
       const mine = await saving;
-      const res = await fetch("ranking", { cache: "no-store" });
-      if (!res.ok) throw new Error(`ranking ${res.status}`);
-      const rows = await res.json();
-      const me = rows.find((r) => r.file === mine);
+      const rows = await Store.ranking();
+      const me = rows.find((r) => r.id === mine);
       $("rank-summary").textContent = `${me ? `내 순위 ${rows.length}명 중 ${me.rank}위 · ` : ""}점수가 높을수록 부정 행위 의심이 커요`;
       list.innerHTML = rows.length
         ? rows.map((r) => {
             const suspect = r.rank <= Math.ceil(rows.length * SUSPECT_SHARE) && r.total > 0;
-            // 파일 이름(년월일_시분초)에서 촬영한 때를 읽음
-            const f = r.file;
-            const when = `${f.slice(4, 6)}/${f.slice(6, 8)} ${f.slice(9, 11)}:${f.slice(11, 13)}:${f.slice(13, 15)}`;
+            const d = new Date(r.createdAt);
+            const two = (n) => String(n).padStart(2, "0");
+            const when = `${two(d.getMonth() + 1)}/${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
             const tags = suspect ? " · 의심" : "";
             const name = escapeHtml(r.nickname || "이름 없음");
-            return `<li class="${suspect ? "is-suspect" : ""} ${r === me ? "is-me" : ""}"><b>${Number(r.rank)}위</b><span>${name}${tags}<small>${/^\d{8}_\d{6}/.test(f) ? when : ""}</small></span><b>${Number(r.total)}점</b></li>`;
+            return `<li class="${suspect ? "is-suspect" : ""} ${r === me ? "is-me" : ""}"><b>${Number(r.rank)}위</b><span>${name}${tags}<small>${when}</small></span><b>${Number(r.total)}점</b></li>`;
           }).join("")
         : `<li class="empty">기록이 없어요</li>`;
       list.querySelector(".is-me")?.scrollIntoView({ block: "nearest" });
