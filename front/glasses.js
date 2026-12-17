@@ -134,7 +134,7 @@
       },
       update(now, sample) {
         // 느린 기기에서는 확인 간격이 벌어지므로 넉넉히 잡음
-        if (times.length && now - times[0] > 8000) (pending = null), (times = []);
+        if (times.length && now - times[0] > 12000) (pending = null), (times = []);
         if (!sample) return null;
         const { score, box } = sample;
         if (state === null) {
@@ -150,7 +150,7 @@
         if (observed === state) return (pending = null), (times = []), null;
         if (observed !== pending) (pending = observed), (times = [now]);
         else times.push(now);
-        if (times.length < 3) return null;
+        if (times.length < 4) return null;
         state = observed;
         pending = null;
         times = [];

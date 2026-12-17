@@ -6,6 +6,9 @@
 (function (root) {
   const NOSE = 0, EAR_L = 3, EAR_R = 4, SH_L = 5, SH_R = 6;
 
+  // 둔감 정도. 1 = 기준, 1.2 = 20% 더 크게·더 오래 해야 인정 (숫자 하나로 모든 자세 행동에 적용)
+  const DULL = 1.2;
+
   // hold: 이 시간 이상 계속되면 경고 1건
   // weight: 점수 가중치 (1회 = 1점 × weight, 없으면 1)
   const BEHAVIORS = {
@@ -52,7 +55,7 @@
       const length2 = axis[0] ** 2 + axis[1] ** 2;
       out[key] = hands.some(
         (p) =>
-          dist(p, ear) <= ref * 0.55 &&
+          dist(p, ear) <= (ref * 0.55) / DULL &&
           dist(p, ear) <= dist(p, other) && // 반대쪽 귀에 더 가까우면 제외
           // 턱 괴기·코 만지기처럼 얼굴 가운데 손은 제외
           (length2 <= 1 || ((p[0] - nose[0]) * axis[0] + (p[1] - nose[1]) * axis[1]) / length2 >= 0.5)
@@ -94,12 +97,12 @@
   /** 지금 프레임에서 벗어난 행동들 */
   function conditions(m, base, looking) {
     // 뒤에 있는 다른 사람만 작게 잡힌 것도 자리를 비운 것
-    if (!m || m.width < base.width * 0.5) return { away: true };
+    if (!m || m.width < (base.width * 0.5) / DULL) return { away: true };
     return {
       // 이미 두리번 중이면 더 많이 돌아와야 끝남 (경계에서 흔들려 여러 번 세지 않게)
       // 귀는 머리카락·안경·손에도 잠깐 가려지므로, 고개도 어느 정도 돌아갔을 때만 인정
-      look: Math.abs(m.yaw - base.yaw) > (looking ? 0.11 : 0.17) || (base.ears === 2 && m.ears === 1 && Math.abs(m.yaw - base.yaw) > 0.1),
-      tilt: Math.abs(m.angle - base.angle) > 8 || Math.abs(m.center - base.center) > base.width * 0.25,
+      look: Math.abs(m.yaw - base.yaw) > (looking ? 0.11 : 0.17) * DULL || (base.ears === 2 && m.ears === 1 && Math.abs(m.yaw - base.yaw) > 0.1 * DULL),
+      tilt: Math.abs(m.angle - base.angle) > 8 * DULL || Math.abs(m.center - base.center) > base.width * 0.25 * DULL,
     };
   }
 
@@ -122,7 +125,7 @@
           if (cond[key]) {
             s.miss = s.clear = null;
             s.since ??= now;
-            if (!s.on && now - s.since >= BEHAVIORS[key].hold) {
+            if (!s.on && now - s.since >= BEHAVIORS[key].hold * DULL) {
               s.on = true;
               started.push(key);
             }
